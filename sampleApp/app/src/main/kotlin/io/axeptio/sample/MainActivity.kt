@@ -257,6 +257,7 @@ private fun SampleScreen(
                     it.tcfVendorConsents,
                     it.iabTcfGdprApplies,
                     it.googleConsentMode,
+                    it.iabGppString,
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth(),

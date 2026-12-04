@@ -6,6 +6,39 @@
 
 The Axeptio SDK for Android — collect, manage and surface user consents natively in your app.
 
+The [Native Android integration guide](https://github.com/axeptio/headless-cmp-client/blob/master/docs/guides/native-android.md) covers onboarding, the consent workflow, consent screens, accessibility and the analytics events the SDK sends.
+
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+  - [Before you start](#before-you-start)
+- [Quick Start](#quick-start)
+  - [Installation](#installation)
+  - [Usage](#usage)
+  - [Requesting Android runtime permissions](#requesting-android-runtime-permissions)
+  - [Logging](#logging)
+  - [ConsentStatus reference](#consentstatus-reference)
+  - [When the SDK asks again](#when-the-sdk-asks-again)
+  - [Consent queries](#consent-queries)
+  - [Clearing consent data](#clearing-consent-data)
+  - [SDK events](#sdk-events)
+  - [Google Consent Mode v2](#google-consent-mode-v2)
+  - [IAB TCF storage (Publisher flow)](#iab-tcf-storage-publisher-flow)
+  - [IAB GPP storage (Brands flow)](#iab-gpp-storage-brands-flow)
+- [Analytics events](#analytics-events)
+- [Upgrading from 1.2.x](#upgrading-from-12x)
+- [Upgrading from 1.0.1](#upgrading-from-101)
+- [Handling errors](#handling-errors)
+- [Java](#java)
+- [Localization](#localization)
+- [Network and data collected](#network-and-data-collected)
+- [Migrating from the WebView SDK](#migrating-from-the-webview-sdk)
+  - [Not supported yet](#not-supported-yet)
+- [Example App](#example-app)
+- [Support](#support)
+- [License](#license)
+
 ## Features
 
 - **Two cookie flows** - Brands, or Publisher following the IAB TCF standard, resolved from your
@@ -21,6 +54,8 @@ The Axeptio SDK for Android — collect, manage and surface user consents native
   time, or observe `consentStatusFlow` for changes.
 - **Google Consent Mode v2** - hands you the four consent signals to forward to Firebase Analytics,
   without depending on Firebase itself.
+- **IAB GPP (US privacy)** - a Brands configuration with the GPP banner stores the US National GPP
+  string where ad SDKs read it: see [IAB GPP storage](#iab-gpp-storage-brands-flow).
 - **26 languages** built in.
 - **Java friendly** - static methods, a configuration builder and plain callbacks: see [Java](#java).
 
@@ -93,7 +128,7 @@ Then add the dependency to your app module's `build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation("io.axeptio:sdk:1.4.1")
+    implementation("io.axeptio:sdk:1.5.0")
 }
 ```
 
@@ -101,7 +136,7 @@ Or using Gradle Groovy DSL in `build.gradle`:
 
 ```groovy
 dependencies {
-    implementation 'io.axeptio:sdk:1.4.1'
+    implementation 'io.axeptio:sdk:1.5.0'
 }
 ```
 
@@ -420,6 +455,7 @@ Like the Axeptio web CMPs, `Ready(true)` comes back for a user who already conse
 | Consent lifetime passed | 190 days | The configuration's `expirationTtlDays` (1 to 190 days), else 190 |
 | The configuration asks for a new consent (its **askNewConsent** setting) | A vendor it configures has no choice from the user yet (a new vendor). A removed vendor doesn't count | Its CMP version differs from the one the consent was given under |
 | Another configuration is resolved (e.g. another language or country) | ✓ | ✓ |
+| The configuration shows a Google Consent Mode step the consent never answered (saved before the step existed, or while its texts were missing) | ✓ | — |
 
 Without **askNewConsent**, vendor-list or CMP-version changes never ask again; a new TCF vendor
 list (GVL version) alone never does. Both rules use the configuration in use - the one cached from
@@ -550,6 +586,7 @@ class App : Application() {
 | `onConsentFlowClosed()` | A screen opened by `showConsentFlow()`, `showConsentManager()` or `showPermissionsScreen()` went away: finished, dismissed with Back, or closed by the SDK. Once per screen, never for a rotation. |
 | `onConsentsUpdated()` | The consent stored on the device changed: a new choice was saved (Brands), its `IABTCF_*` keys were written (TCF), a previously unsynced choice was synced on a retry, or `clearConsentData()` cleared it. The query methods above already return the new values. |
 | `onGoogleConsentModeUpdate(GoogleConsentV2)` | The Google Consent Mode v2 signals of the consent changed, while the configuration has Consent Mode on: see [Google Consent Mode v2](#google-consent-mode-v2). |
+| `onGppConsent(GppConsentEvent)` | A choice was saved for a Brands configuration with the GPP banner, as the web widget pushes `gpp_consent_*` to its dataLayer: see [IAB GPP storage](#iab-gpp-storage-brands-flow). |
 | `onError(AxeptioError)` | The SDK hit an error: a failed configuration load - the configuration fetch, else its vendor list (Brands vendors or TCF configuration), else the user token request; once per load, reported even when cached data keeps the SDK working (`consentStatusFlow` tells whether the consent flow can be shown); a consent choice that couldn't be synced to the backend; or an unexpected internal error. |
 
 `AxeptioError` cases: `InvalidAuthToken` (the backend rejected the token, HTTP 401),
@@ -675,6 +712,61 @@ Accepting everything takes the whole TCF catalog, like the web CMP and the iOS S
 consented, every purpose but 1 and 3-6 (consent only) is under legitimate interest, and every
 special feature is opted in, in the TC string and the `IABTCF_*` keys. Saving custom choices is
 narrower: a purpose no vendor declares has no toggle in the details, as on iOS, so it stays refused.
+
+### IAB GPP storage (Brands flow)
+
+A Brands configuration with the GPP banner (US privacy laws) stores the user's choice as an IAB GPP
+string, US National section (`usnat`) version 2, the same string as Axeptio's web widget. The SDK
+writes the IAB GPP in-app keys to the app's **default `SharedPreferences`**, where ad SDKs that
+support GPP read them:
+
+| Key | Value |
+|---|---|
+| `IABGPP_HDR_GppString` | The whole GPP string, e.g. `DBABL~CAAqAAAAAABo.Q` |
+| `IABGPP_HDR_Version` | `"1"` (a String, as every key) |
+| `IABGPP_HDR_Sections` / `IABGPP_GppSID` | `"7"` (US National) |
+| `IABGPP_7_String` | The US National section, after the `~` |
+
+- **Before the first choice**, the keys hold a "did not opt out" string, as on the web.
+- **After a choice**, the user opted out unless they accepted everything. The string is also sent
+  with the consent.
+- **Removed** when `clearConsentData()` clears the consent, and while the configuration has no GPP
+  banner (TCF included). Back at the next launch for a GPP configuration.
+- The MSPA mode set in the back office (opt-out or service provider) fills the string's notice and
+  mode fields. Android has no Global Privacy Control signal, so `Gpc` is always false.
+
+To act on each choice, override `onGppConsent` in your [event listener](#sdk-events). It gets a
+`GppConsentEvent`: its `type` (`GIVEN`, `REFUSED` or `UPDATED`), the `gppString`, the `mspaMode` and
+the `consentType`, the web's `gpp_consent_*` dataLayer payload without `gpc_active`:
+
+```kotlin
+override fun onGppConsent(event: GppConsentEvent) {
+    // e.g. forward event.gppString to an ad SDK that takes it directly
+}
+```
+
+- A user choice reports `GIVEN` when it accepts everything, else `REFUSED`, then `UPDATED` when it
+  changed the vendor choices of a saved one.
+- An opt-out banner's automatic consent reports `GIVEN`: at start with no saved choice, and again
+  right after `clearConsentData()`, which leaves none.
+- Called on the main thread, once the keys hold the string, before `onConsentsUpdated()`. Never for
+  a retried sync, the clear itself, or the string stored before the first choice.
+
+## Analytics events
+
+The SDK sends the same consent-flow events as the WebView and iOS SDKs:
+
+- `app:open`, `app:close`
+- `cookies:loaded`
+- `cookies:open`, `cookies:close`
+- `cookies:consent:accept`, `cookies:consent:reject`, `cookies:consent:partial`
+- `cookies:vendors:toggle:on|off` and `cookies:vendors:toggleall:on|off`
+- `cookies:googleconsenttypes:toggle:on|off` and `cookies:googleconsenttypes:toggleall:on|off`, on the Google Consent Mode step
+- `cookies:consent:auto-accept` and `cookies:expiration:change` (after 1.4.1)
+
+Android has no App Tracking Transparency, so no event waits for a tracking answer. What each event carries is listed under [Network and data collected](#network-and-data-collected).
+
+The full events contract, including the events the server records itself, is in the [integration guide](https://github.com/axeptio/headless-cmp-client/blob/master/docs/guides/native-android.md#events).
 
 ## Upgrading from 1.2.x
 
@@ -849,14 +941,28 @@ Data safety form:
 
 | Purpose                   | What is sent                                                                                           |
 |---------------------------|--------------------------------------------------------------------------------------------------------|
-| Configuration             | Project ID, configuration ID, `appVersion`, device language                                            |
-| Location-based config     | Project ID and device language (Brands flow; the server derives the region from the request's IP)      |
+| Configuration             | Project ID, configuration ID, `appVersion`, device language, Axeptio user token, SDK version           |
+| Location-based config     | Project ID, device language, Axeptio user token, SDK and app versions (Brands flow; the server derives the region from the request's IP) |
 | Consent records           | The user's vendor choices, the Axeptio user token, `appVersion`, platform and configuration ID         |
 | TCF                       | Vendor list and TC string encoding requests (Publisher flow)                                           |
-| Usage analytics           | Consent-flow events with timestamp, user agent, Axeptio user token, project and configuration IDs      |
+| Usage analytics           | Consent-flow events (see [Analytics events](#analytics-events)) with timestamp, user agent, Axeptio user token, project and configuration IDs      |
 
-The Axeptio user token is issued by Axeptio's backend on first use and identifies the consent
-record; the SDK does not read the advertising ID.
+The Axeptio user token is 16 random characters (`[0-9a-z]`) the SDK generates on the device at
+first launch, before its first request, and keeps on the device; a token stored by an earlier SDK
+version is kept. It identifies the consent record; the SDK does not read the advertising ID.
+
+The configuration and location-based config requests (`GET /mobile/configurations/{projectId}`,
+`GET /mobile/geolocation/{projectId}`) carry four headers on every attempt, retries included. Consent
+records (`POST /mobile/consents/{projectId}/cookies/{configId}`, Brands and TCF) carry
+`X-App-Domain` only. No other request carries them. A header with no value is left out, never sent
+empty.
+
+| Header            | Value                                                               |
+|-------------------|---------------------------------------------------------------------|
+| `X-Axeptio-Token` | The Axeptio user token, the same as on analytics events             |
+| `X-SDK-Version`   | The SDK version, the same as `metadata.sdkVersion`                  |
+| `X-App-Version`   | `appVersion`, the same as the `version` query parameter             |
+| `X-App-Domain`    | The app label as a slug (`Demo App` → `demo-app`), else `app.<projectId>`: the analytics event `domain` |
 
 ## Migrating from the WebView SDK
 
@@ -881,7 +987,6 @@ are separate products with different artifacts and APIs; do not include both.
 
 ### Not supported yet
 
-* IAB GPP strings
 * A consent-change listener with the user's choices (observe `consentStatusFlow` instead)
 * Sharing consent with WebViews through a URL helper
 * Customizing the SDK's theme from code (the look comes from your Axeptio configuration)

@@ -24,6 +24,11 @@ data class ConsentDetails(
      * no consent with signals is stored.
      */
     val googleConsentMode: String,
+    /**
+     * `IABGPP_HDR_GppString`, the GPP string a Brands GPP configuration stores for ad SDKs, or
+     * "none".
+     */
+    val iabGppString: String,
 )
 
 private class Answer(val text: String, val onMainThread: Boolean)
@@ -46,7 +51,8 @@ private suspend fun <T> query(block: ((Result<T>) -> Unit) -> Unit): Answer =
 
 suspend fun loadConsentDetails(context: Context): ConsentDetails {
     // In the Publisher flow the SDK also writes the standard IABTCF_* keys to the default
-    // SharedPreferences, where third-party ad SDKs read them.
+    // SharedPreferences, where third-party ad SDKs read them; a Brands GPP configuration, the
+    // IABGPP_* keys.
     val defaultPrefs = context.getSharedPreferences(
         "${context.packageName}_preferences",
         Context.MODE_PRIVATE,
@@ -72,5 +78,6 @@ suspend fun loadConsentDetails(context: Context): ConsentDetails {
         tcfVendorConsents = tcfVendorConsents.text,
         iabTcfGdprApplies = defaultPrefs.all["IABTCF_gdprApplies"]?.toString() ?: "none",
         googleConsentMode = googleConsentMode.text,
+        iabGppString = defaultPrefs.getString("IABGPP_HDR_GppString", null) ?: "none",
     )
 }

@@ -6,6 +6,7 @@ import io.axeptio.sdk.model.AxeptioError
 import io.axeptio.sdk.model.ConsentStatus
 import io.axeptio.sdk.model.GoogleConsentStatus
 import io.axeptio.sdk.model.GoogleConsentV2
+import io.axeptio.sdk.model.GppConsentEvent
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -51,6 +52,16 @@ object SampleEventLogger : AxeptioEventListener {
             "ad_user_data=${consent.adUserData.letter()} ad_personalization=${consent.adPersonalization.letter()}"
 
     private fun GoogleConsentStatus.letter() = if (this == GoogleConsentStatus.GRANTED) "G" else "D"
+
+    /**
+     * A Brands GPP configuration's consent, as the web widget's `gpp_consent_*` dataLayer events.
+     * `GIVEN DBABL~CAAqAAAAAABo.Q mspa=SERVICE_PROVIDER consent=OPT_OUT`: stable, for the tests.
+     */
+    override fun onGppConsent(event: GppConsentEvent) {
+        val description = "${event.type} ${event.gppString} mspa=${event.mspaMode} consent=${event.consentType}"
+        Log.d(TAG, "Event: gpp consent $description")
+        log.add("GPP consent: $description")
+    }
 
     override fun onError(error: AxeptioError) {
         Log.w(TAG, "Event: error $error - ${error.message}")
