@@ -76,13 +76,18 @@ The public API is designed for **Kotlin** and has Java forms for every feature: 
 You need an Axeptio project set up for mobile in the
 [Axeptio back-office](https://admin.axeptio.eu). The SDK is initialized with:
 
-| Parameter       | Required | What it is                                                                                                                                                     |
-|-----------------|----------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `projectId`     | Yes      | Your Axeptio project identifier, from the back-office.                                                                                                         |
-| `appVersion`    | Yes      | Sent with every configuration request as the `version` parameter. Use your app's version name.                                                                |
-| `token`         | No       | Your project's API token, from the back-office. When set, it is sent as a `Bearer` authorization header on every request.                                     |
-| `targetService` | No       | `AxeptioService.Brands` (default) or `AxeptioService.Publisher` (IAB TCF). Without `configId`, must match the configurations defined in your project.         |
-| `configId`      | No       | Pins one configuration of the project; its flow then wins over `targetService` — see [Configuration ID](#configuration-id-optional).                          |
+| Parameter       | Required | What it is                                                                                                                                                                                                                                 |
+|-----------------|----------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `projectId`     | Yes      | Your Axeptio project identifier, from the back-office.                                                                                                                                                                                     |
+| `appVersion`    | Yes      | Sent with every configuration request as the `version` parameter. Use your app's version name.                                                                                                                                             |
+| `token`         | Yes      | Your project's API token, issued by Axeptio Customer Success: one per app and environment (staging, production). Sent as a `Bearer` authorization header on every request. A missing token or a token for another environment returns 401. |
+| `targetService` | No       | `AxeptioService.Brands` (default) or `AxeptioService.Publisher` (IAB TCF). Without `configId`, must match the configurations defined in your project.                                                                                      |
+| `configId`      | No       | Pins one configuration of the project; its flow then wins over `targetService` — see [Configuration ID](#configuration-id-optional).                                                                                                       |
+
+`token` is typed `String?` but the Axeptio backend requires it: without it, or with a token issued
+for another app or environment, every request fails with HTTP 401 and the SDK reports
+`AxeptioError.InvalidAuthToken` (see [Handling errors](#handling-errors)). A production token
+does not work with `AxeptioEnvironment.Staging`, nor the other way round.
 
 If you are unsure which values to use, contact [Axeptio support](#support).
 
@@ -128,7 +133,7 @@ Then add the dependency to your app module's `build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation("io.axeptio:sdk:1.5.0")
+    implementation("io.axeptio:sdk:1.6.0")
 }
 ```
 
@@ -136,7 +141,7 @@ Or using Gradle Groovy DSL in `build.gradle`:
 
 ```groovy
 dependencies {
-    implementation 'io.axeptio:sdk:1.5.0'
+    implementation 'io.axeptio:sdk:1.6.0'
 }
 ```
 
@@ -967,8 +972,9 @@ empty.
 ## Migrating from the WebView SDK
 
 This SDK replaces Axeptio's WebView-based
-[`axeptio-android-sdk`](https://github.com/axeptio/axeptio-android-sdk) with native screens. The two
-are separate products with different artifacts and APIs; do not include both.
+[`axeptio-android-sdk`](https://github.com/axeptio/axeptio-android-sdk) with native screens. The WebView
+SDK's last version, 2.7.0, is LTS; older versions are deprecated. The two are separate products
+with different artifacts and APIs; do not include both.
 
 | WebView SDK (`axeptio-android-sdk`)                    | Native SDK (this repository)                                     |
 |--------------------------------------------------------|------------------------------------------------------------------|
